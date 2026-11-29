@@ -2,6 +2,8 @@
 
 v1 adds Nginx as the only host-published service and allows multiple replicas of the unchanged app behind it. Nginx is configured with an elevated worker-connection and file-descriptor budget so the load balancer itself does not fail at the fixed 10k-VU profile.
 
+Passive upstream health checks are deliberately disabled with `max_fails=0`. Under heavy load, a slow database can make healthy app replicas respond slowly; treating those slow responses as dead caused a `no live upstreams` 502 storm. With this setting, the system surfaces the real behavior as slow responses and possible 504s instead of immediately making the whole system look dead.
+
 ## Start v1
 
 Stop v0 first:
@@ -85,4 +87,4 @@ Compare these latency-measured numbers against the v0 10k-VU result:
 
 ## What to expect
 
-With three or five app replicas, app CPU pressure should be distributed across containers. Latency should improve and RPS should rise compared with v0. True server errors should remain near zero unless the server actually fails. PostgreSQL may become the next bottleneck as more app replicas create more concurrent database work; that is the signal for the later v2 setup.
+With three or five app replicas, app CPU pressure should be distributed across containers. Latency should improve and RPS should rise compared with v0. Under severe load, expect a mix of slow successful responses and possible 504s rather than a flood of instant 502 `no live upstreams` responses. PostgreSQL may become the next bottleneck as more app replicas create more concurrent database work; that is the signal for the later v2 setup.

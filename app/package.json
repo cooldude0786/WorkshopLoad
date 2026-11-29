@@ -2,13 +2,14 @@
   "name": "scalable-architecture-workshop-v0",
   "version": "0.1.0",
   "private": true,
-  "description": "Minimal stateless Express app backed by PostgreSQL for the v0 workshop demo.",
+  "description": "Stateless Express app for the scalability workshop.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js"
   },
   "dependencies": {
     "express": "^5.1.0",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "redis": "^4.7.0"
   }
 }

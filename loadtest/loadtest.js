@@ -14,11 +14,6 @@ const TEST_PHASE = __ENV.TEST_PHASE || 'measured';
 const VERSION_LABEL = __ENV.VERSION_LABEL || 'unlabelled';
 const RUN_LABEL = __ENV.RUN_LABEL || 'unlabelled';
 
-// Do not classify a missing response (status 0) as a server error. Actual
-// non-2xx HTTP responses remain failed responses in k6's built-in metric.
-http.setResponseCallback((response) => response.status === 0
-  || (response.status >= 200 && response.status < 300));
-
 // This is the authoritative error metric for the workshop: HTTP responses
 // outside 2xx. A status of 0 means no HTTP response was received and is not
 // counted as a server error here.

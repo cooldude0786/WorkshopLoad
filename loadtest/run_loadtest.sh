@@ -45,6 +45,9 @@ SAFE_RUN_LABEL="$(printf '%s' "$RUN_LABEL" | tr -cs '[:alnum:]_.-' '_')"
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT_DIR="$ROOT_DIR/artifacts/loadtest/$VERSION_LABEL/$RUN_ID"
 mkdir -p "$OUT_DIR"
+STATS_CSV="$OUT_DIR/docker-stats.csv"
+STOP_SAMPLER="$OUT_DIR/.stop_sampler"
+STATS_PID=""
 
 BROWSER_ACCESS="${BROWSER_ACCESS:-true}"
 KEEP_BROWSER_ACCESS="${KEEP_BROWSER_ACCESS:-false}"
@@ -63,13 +66,24 @@ elif [[ "$BROWSER_ACCESS" == "true" ]]; then
   BROWSER_URL="http://localhost:${BROWSER_PORT:-80}"
 fi
 
+stop_stats_sampler() {
+  if [[ -n "$STATS_PID" ]] && kill -0 "$STATS_PID" 2>/dev/null; then
+    : > "$STOP_SAMPLER"
+    wait "$STATS_PID" 2>/dev/null || true
+  fi
+}
+
 restore_baseline_port_mode() {
   if [[ "$BROWSER_ACCESS" == "true" && "$VERSION_LABEL" == "v0" && "$KEEP_BROWSER_ACCESS" != "true" ]]; then
     echo "Restoring baseline Compose mode without a published host port..."
     "${BASE_COMPOSE[@]}" up -d >/dev/null 2>&1 || true
   fi
 }
-trap restore_baseline_port_mode EXIT
+cleanup_run() {
+  stop_stats_sampler
+  restore_baseline_port_mode
+}
+trap cleanup_run EXIT
 
 SCALE_ARGS=()
 if [[ "$VERSION_LABEL" != "v0" ]]; then
@@ -103,6 +117,27 @@ NETWORK="$(docker inspect -f '{{range $name, $config := .NetworkSettings.Network
 if [[ -z "$NETWORK" ]]; then
   echo "ERROR: Could not resolve the Compose network." >&2
   exit 1
+fi
+
+printf 'timestamp,container,cpu_perc,mem_usage\n' > "$STATS_CSV"
+STATS_SERVICES=(app postgres)
+if [[ "$VERSION_LABEL" != "v0" ]]; then
+  STATS_SERVICES+=(nginx)
+fi
+STATS_CONTAINERS="$(${COMPOSE[@]} ps -q "${STATS_SERVICES[@]}" 2>/dev/null || true)"
+if [[ -n "$STATS_CONTAINERS" ]]; then
+  (
+    while [[ ! -f "$STOP_SAMPLER" ]]; do
+      timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      # shellcheck disable=SC2086
+      docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' $STATS_CONTAINERS 2>/dev/null \
+        | while IFS= read -r row; do
+            [[ -n "$row" ]] && printf '%s,%s\n' "$timestamp" "$row"
+          done >> "$STATS_CSV"
+      sleep 2
+    done
+  ) &
+  STATS_PID=$!
 fi
 
 echo "Compose network: $NETWORK"
@@ -207,6 +242,7 @@ successful_response_p99_latency_ms: ${SUCCESS_P99:-unavailable}
 rps: ${RPS:-unavailable}
 true_error_rate: ${ERROR_RATE:-unavailable}
 Measurement mode: latency (no request timeout); timeouts are not used.
+docker_stats_csv: $STATS_CSV
 artifacts: $OUT_DIR
 SUMMARY
 
