@@ -7,7 +7,7 @@ cd "$ROOT_DIR"
 
 usage() {
   echo "Usage: $0 <v0|v1|v2|v3|v4> <RUN_LABEL>" >&2
-  echo "Optional: BASE_URL, SAFETY_TIMEOUT (default 300s), K6_PROMETHEUS_RW=true" >&2
+  echo "Optional: BASE_URL, SAFETY_TIMEOUT (default 300s), K6_PROMETHEUS_RW=true, K6_PROMETHEUS_RW_SERVER_URL" >&2
   exit 2
 }
 
@@ -159,7 +159,7 @@ K6_COMMON_ARGS=(
 )
 
 PROMETHEUS_ARGS=()
-if [[ "${K6_PROMETHEUS_RW:-false}" == "true" ]]; then
+if [[ "${K6_PROMETHEUS_RW:-false}" == "true" || -n "${K6_PROMETHEUS_RW_SERVER_URL:-}" ]]; then
   if [[ -z "${K6_PROMETHEUS_RW_SERVER_URL:-}" ]]; then
     echo "ERROR: K6_PROMETHEUS_RW_SERVER_URL is required when K6_PROMETHEUS_RW=true." >&2
     exit 1
@@ -173,6 +173,7 @@ fi
 echo "Running warm-up..."
 set +e
 MSYS_NO_PATHCONV=1 docker run "${K6_COMMON_ARGS[@]}" grafana/k6:latest run \
+  "${PROMETHEUS_ARGS[@]}" \
   -e TEST_PHASE=warmup /work/loadtest.js \
   > "$OUT_DIR/warmup.log" 2>&1
 WARMUP_EXIT=$?
@@ -188,7 +189,8 @@ MEASURED_LOG="$OUT_DIR/measured.log"
 MEASURED_DOCKER_ARGS=("${K6_COMMON_ARGS[@]}" -v "$DOCKER_OUT_DIR:/out:rw")
 echo "Running measured profile: 0 → 10,000 VUs, hold, then ramp down..."
 set +e
-MSYS_NO_PATHCONV=1 docker run "${MEASURED_DOCKER_ARGS[@]}" "${PROMETHEUS_ARGS[@]}" grafana/k6:latest run \
+  MSYS_NO_PATHCONV=1 docker run "${MEASURED_DOCKER_ARGS[@]}" grafana/k6:latest run \
+  "${PROMETHEUS_ARGS[@]}" \
   -e TEST_PHASE=measured \
   --summary-trend-stats "avg,min,med,max,p(90),p(95),p(99)" \
   --summary-export "/out/$SUMMARY_FILE" \
