@@ -2,9 +2,9 @@
 
 ## Added vs v2
 
-- Increased each app replica from `0.5` CPU to `1.0` CPU.
-- Increased each analytics worker from `0.5` CPU to `1.0` CPU.
-- Enabled the existing analytics service to scale with `--scale analytics=N`.
-- Kept the v2 Redis cache, async write path, PgBouncer pool, PostgreSQL, and tuned Nginx wiring unchanged.
+- Added RabbitMQ (`rabbitmq:3-alpine`) as a durable message queue for redirect click events.
+- Changed redirect analytics from synchronous HTTP delivery to fire-and-forget queue publishing when `QUEUE_URL` is present.
+- Added a separate `analytics-consumer` process that consumes `redirect-events` messages and writes `redirect_events` rows to PostgreSQL.
+- Kept the V2 Redis redirect cache, PgBouncer pool, PostgreSQL, and Nginx wiring.
 
-The endpoints, app image, 256MB memory limit, and `init/init.sql` schema remain unchanged. v3 changes hardware capacity and replica counts only.
+V0, V1, and V2 remain unchanged and runnable. V3 adds only the queue and consumer path behind the `QUEUE_URL` environment toggle; the old V2 synchronous `/event` endpoint is not exposed by the V3 consumer.

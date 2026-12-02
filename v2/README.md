@@ -1,68 +1,58 @@
-# v2 — cache, connection pooling, and async writes
+# v2 — Redis redirect cache and Analytics service
 
-v2 keeps the v1 load balancer and app replicas, then reduces database pressure in three ways: Redis serves repeated reads, the analytics service moves writes off the user request path, and PgBouncer caps active database connections.
+V2 keeps the V1 load balancer and app replicas, then adds Redis cache-aside lookups for `GET /r/:code`, a separate Analytics service that records redirect clicks in PostgreSQL, direct synchronous HTTP communication at `POST /event`, and PgBouncer transaction pooling. There is no message queue in V2. V0 and V1 remain unchanged and runnable.
 
-## Start
-
-Stop v1 first:
+## Start V2
 
 ```bash
 docker compose -p workshop-v1 --env-file .env -f v1/docker-compose.yml down
-```
-
-Start v2 with three app replicas:
-
-```bash
 docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml up -d --scale app=3
+docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml ps
 ```
 
-Verify the public endpoint:
+## Verify redirect caching
+
+Create a valid short link:
 
 ```bash
-curl -s http://localhost/health
-curl -s http://localhost/read
+curl -s -X POST http://localhost/write \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/v2-cache-demo"}'
 ```
 
-## Verify the new paths
-
-Repeated reads should show `cache_miss` once and `cache_hit` afterward in app logs:
+Copy the returned `short_code`, then request it twice:
 
 ```bash
-docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml logs -f app
+curl -I http://localhost/r/SHORT_CODE
+curl -I http://localhost/r/SHORT_CODE
 ```
 
-Send a write and then read it:
+Check the cache logs:
 
 ```bash
-curl -s -X POST http://localhost/write -H 'Content-Type: application/json' -d '{"value":"v2-demo"}'
-curl -s http://localhost/read
+docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml logs app | grep -E 'cache_(miss|hit)'
 ```
 
-The write returns immediately with the same fields (`id`, `value`, `created_at`); the analytics worker performs the database insert in the background.
+The first request should log `cache_miss`; the second should log `cache_hit`.
 
-Inspect the PgBouncer service and database connections:
+## Verify Analytics
 
 ```bash
-docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml logs pgbouncer
-docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml exec postgres psql -U "$DB_USER" -d "$DB_NAME" -c "SELECT count(*) AS connections FROM pg_stat_activity;"
+docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml logs analytics | grep redirect_recorded
 ```
 
-The pool is configured with transaction pooling and `DEFAULT_POOL_SIZE=25`, so app-side concurrency does not become an equal number of active PostgreSQL connections.
-
-## Run the constant load test
-
-From `loadtest/`:
+The Analytics service writes redirect clicks to `redirect_events`:
 
 ```bash
-BASE_URL=http://nginx:80 APP_REPLICAS=3 ./run_loadtest.sh v2 baseline-v2
+docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml exec postgres \
+  psql -U "$DB_USER" -d "$DB_NAME" \
+  -c "SELECT short_code, clicked_at FROM redirect_events ORDER BY id DESC LIMIT 10;"
 ```
 
-## Stop
+Do not run the full load test yet; first verify redirect, cache-hit, and analytics behavior.
+
+## Stop V2
 
 ```bash
 docker compose -p workshop-v2 --env-file .env -f v2/docker-compose.yml down
 ```
-
-## Expected 10k result
-
-Compared with v1, successful p95 latency should drop significantly, RPS should rise, and Nginx should not produce a `no live upstreams` 502 storm. PostgreSQL CPU and active connections should be lower or more controlled because reads are cached, writes are handled asynchronously, and PgBouncer limits database concurrency. These are predictions until the 10k run is completed.

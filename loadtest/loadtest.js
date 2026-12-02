@@ -11,6 +11,8 @@ import { check } from 'k6';
 const BASE_URL = (__ENV.BASE_URL || 'http://nginx:80').replace(/\/$/, '');
 const SAFETY_TIMEOUT = __ENV.SAFETY_TIMEOUT || '300s';
 const TEST_PHASE = __ENV.TEST_PHASE || 'measured';
+const TEST_MODE = __ENV.TEST_MODE || 'default';
+const LIVE_DEMO_DURATION = __ENV.LIVE_DEMO_DURATION || '3m';
 const VERSION_LABEL = __ENV.VERSION_LABEL || 'unlabelled';
 const RUN_LABEL = __ENV.RUN_LABEL || 'unlabelled';
 
@@ -19,7 +21,26 @@ const RUN_LABEL = __ENV.RUN_LABEL || 'unlabelled';
 // counted as a server error here.
 export const true_error_rate = new Rate('true_error_rate');
 
-export const options = TEST_PHASE === 'warmup'
+export const options = TEST_MODE === 'live-demo'
+  ? {
+      scenarios: {
+        live_demo: {
+          executor: 'constant-arrival-rate',
+          rate: 500,
+          timeUnit: '1s',
+          duration: LIVE_DEMO_DURATION,
+          preAllocatedVUs: 50,
+          maxVUs: 1000,
+          gracefulStop: '30s',
+        },
+      },
+      tags: {
+        version: VERSION_LABEL,
+        run_label: RUN_LABEL,
+        phase: 'live-demo',
+      },
+    }
+  : TEST_PHASE === 'warmup'
   ? {
       scenarios: {
         warmup: {
@@ -72,7 +93,7 @@ export default function () {
 
   const response = http.post(
     `${BASE_URL}/write`,
-    JSON.stringify({ value: `load-${__VU}-${__ITER}` }),
+    JSON.stringify({ value: `https://example.com/load-${__VU}-${__ITER}` }),
     {
       timeout: SAFETY_TIMEOUT,
       headers: { 'Content-Type': 'application/json' },

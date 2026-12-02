@@ -2,9 +2,11 @@
 
 ## Added vs v1
 
-- Added Redis cache-aside reads: repeated `GET /read` requests are served from Redis, reducing PostgreSQL read queries.
-- Added the analytics worker path: `POST /write` sends an internal event and returns `201` immediately; analytics performs the PostgreSQL insert asynchronously.
-- Added PgBouncer in transaction-pooling mode with `default_pool_size=25`, limiting active database connections from the app and analytics services.
-- Added separate v2 Nginx wiring with the v1 tuned worker limits and `max_fails=0` behavior.
+- Added Redis cache-aside behavior for `GET /r/:code`, with a 60-second TTL.
+- Added `cache_hit` and `cache_miss` logs for redirect lookups.
+- Split redirect traffic from click analytics: the app resolves and redirects, then sends a direct synchronous HTTP event to the Analytics service at `POST /event`.
+- Added an Analytics service using the same app image to persist redirect clicks in PostgreSQL.
+- Added Redis and PgBouncer transaction pooling with `DEFAULT_POOL_SIZE=25`.
+- Kept the existing write-event path for compatibility with the current service wiring.
 
-The endpoints, endpoint response shapes, 0.5 CPU limit, 256MB app memory limit, and `init/init.sql` schema are unchanged. Only v2 wiring and the optional cache/async-write path were added.
+V0 and V1 remain unchanged and runnable. V2 adds only the Redis cache, Analytics service, PgBouncer, and their Compose wiring; it does not introduce a message queue.

@@ -1,6 +1,6 @@
 services:
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:alpine
     ports:
       - "80:80"
     ulimits:
@@ -9,9 +9,10 @@ services:
         hard: 65535
     volumes:
       - ../v2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    restart: unless-stopped
     depends_on:
       app:
-        condition: service_started
+        condition: service_healthy
 
   app:
     build:
@@ -25,38 +26,62 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       DB_NAME: ${DB_NAME}
       REDIS_URL: redis://redis:6379
-      ANALYTICS_URL: http://analytics:3000
+      QUEUE_URL: amqp://message-queue:5672
       CACHE_TTL_SECONDS: 60
     depends_on:
       pgbouncer:
         condition: service_healthy
       redis:
         condition: service_healthy
-      analytics:
+      message-queue:
         condition: service_healthy
-    cpus: '1.0'
+    cpus: '0.5'
     mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
-  analytics:
+  analytics-consumer:
     build:
       context: ../app
       dockerfile: Dockerfile
     command: ["node", "src/server.js"]
     environment:
-      ROLE: analytics
+      ROLE: analytics-consumer
       PORT: 3000
       DB_HOST: pgbouncer
       DB_PORT: 5432
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       DB_NAME: ${DB_NAME}
+      QUEUE_URL: amqp://message-queue:5672
     depends_on:
       pgbouncer:
         condition: service_healthy
-    cpus: '1.0'
+      message-queue:
+        condition: service_healthy
+    cpus: '0.5'
     mem_limit: 256m
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      test: ["CMD", "node", "-e", "process.exit(0)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  message-queue:
+    image: rabbitmq:3-alpine
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -78,14 +103,6 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  redis:
-    image: redis:7-alpine
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10

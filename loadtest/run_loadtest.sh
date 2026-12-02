@@ -36,6 +36,7 @@ if [[ "$VERSION_LABEL" == "v0" ]]; then
 fi
 
 SAFETY_TIMEOUT="${SAFETY_TIMEOUT:-300s}"
+TEST_MODE="${TEST_MODE:-}"
 BASE_URL="${BASE_URL:-http://${TARGET_HOST}:80}"
 if [[ "$VERSION_LABEL" == "v0" && -z "${BASE_URL_OVERRIDE:-}" && "${BASE_URL:-}" == "http://${TARGET_HOST}:80" ]]; then
   BASE_URL="http://app:3000"
@@ -153,6 +154,7 @@ K6_COMMON_ARGS=(
   --network "$NETWORK"
   -e "BASE_URL=$BASE_URL"
   -e "SAFETY_TIMEOUT=$SAFETY_TIMEOUT"
+  -e "TEST_MODE=$TEST_MODE"
   -e "VERSION_LABEL=$VERSION_LABEL"
   -e "RUN_LABEL=$RUN_LABEL"
   -v "$DOCKER_SCRIPT_DIR:/work:ro"

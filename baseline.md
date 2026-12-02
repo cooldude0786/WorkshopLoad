@@ -74,3 +74,53 @@ Status: pending rerun with the updated `loadtest/loadtest.js`. Docker is unavail
 Required fields: p50, p95, p99 latency for all requests; RPS; true server-error rate; app CPU peak/plateau; PostgreSQL CPU peak; bottleneck verdict; artifact path.
 
 From this point, all versions are compared on p50/p95/p99 latency and RPS, not error rate. True error rate should stay near zero unless the server actually fails.
+
+## V1 10k (Stress Test)
+
+Official latency-measured V1 run recorded on 2026-12-02 with three app replicas behind Nginx. The load-test write payload was corrected to send valid URLs (`https://example.com/load-${__VU}-${__ITER}`), so write failures in this run represent system behavior rather than invalid test data.
+
+| Metric | V1 final, 10k VUs | Recorded V0 reference, 100 VUs |
+|---|---:|---:|
+| All-request p50 | `7,042.20 ms` | `290.26 ms` |
+| All-request p95 | `18,984.38 ms` | `424.56 ms` |
+| All-request p99 | `42,067.50 ms` | `689.02 ms` |
+| RPS | `697.90` | not recorded in the V0 verification summary |
+| True error rate | `58.02%` | `0.00%` |
+
+V1 successful-response latency:
+
+- p50: `3,895.58 ms`
+- p95: `14,856.70 ms`
+- p99: `25,488.66 ms`
+
+The V1 run completed `260,008` requests at `10,000` VUs. Nginx reported `0` occurrences of `no live upstreams`, so the high error rate was not caused by the classic Nginx health-check 502 storm. The system instead became severely latency-bound under the 10k workload, with many failed requests and a p99 of approximately `42.07 seconds`. Note: the existing `true_error_rate` metric in `loadtest.js` counts every non-2xx response, not only 5xx responses; this is the value emitted by the official runner.
+
+Artifacts:
+
+- Summary: `artifacts/loadtest/v1/20261202T150417Z/summary-v1-baseline-v1-final-20261202T150417Z.json`
+- Docker stats: `artifacts/loadtest/v1/20261202T150417Z/docker-stats.csv`
+
+This section supersedes earlier V1 numbers for workshop comparison. The V0 figures in the table are the repository's recorded 100-VU reference; a directly comparable latency-measured V0 10k run is not currently recorded in this repository.
+
+## V1 1k Baseline
+
+Official V1 workshop baseline at `1,000` VUs for `60 seconds`, using the corrected valid-URL write payload and the unchanged 80/20 read/write mix. All requests completed successfully.
+
+| Metric | V1 1k baseline |
+|---|---:|
+| All-request p50 | `603.31 ms` |
+| All-request p95 | `3,200.00 ms` |
+| All-request p99 | `11,980.00 ms` |
+| Successful-response p50 | `603.31 ms` |
+| Successful-response p95 | `3,200.00 ms` |
+| Successful-response p99 | `11,980.00 ms` |
+| RPS | `860.02` |
+| True error rate | `0.00%` |
+| Nginx `no live upstreams` | `0` |
+
+The run completed `53,261` requests with both `GET /read` and `POST /write` checks at `100%`. Compared with the V1 10k stress test, the 1k run sustained zero errors and substantially lower latency; the 10k run demonstrates the point where V1 is pushed beyond its comfortable operating range.
+
+Artifacts:
+
+- Summary: `artifacts/loadtest/v1/20261202T152116Z/summary-v1-baseline-v1-1k-final-20261202T152116Z.json`
+- Docker stats: `artifacts/loadtest/v1/20261202T152116Z/docker-stats.csv`
