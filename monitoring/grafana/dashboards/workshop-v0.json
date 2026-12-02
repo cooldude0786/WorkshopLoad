@@ -9,31 +9,29 @@
       "fieldConfig": { "defaults": { "unit": "percent", "min": 0 }, "overrides": [] },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Container CPU",
+      "title": "Docker Desktop CPU",
       "type": "timeseries",
-      "targets": [{ "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"workshop-v0\",container_label_com_docker_compose_service=~\"app|postgres|nginx\"}[1m])) * 100", "legendFormat": "{{container_label_com_docker_compose_service}}", "refId": "A" }]
+      "targets": [{ "expr": "100 * rate(container_cpu_usage_seconds_total{id=\"/docker\"}[1m])", "legendFormat": "Docker host", "refId": "A" }]
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "id": 2,
-      "title": "Container Memory",
+      "title": "Docker Desktop Memory (GiB)",
       "type": "timeseries",
-      "targets": [{ "expr": "sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"workshop-v0\",container_label_com_docker_compose_service=~\"app|postgres|nginx\"})", "legendFormat": "{{container_label_com_docker_compose_service}}", "refId": "A" }],
-      "fieldConfig": { "defaults": { "unit": "bytes(IEC)" }, "overrides": [] }
+      "targets": [{ "expr": "container_memory_working_set_bytes{id=\"/docker\"}", "legendFormat": "Docker host", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "gbytes" }, "overrides": [] }
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "id": 3,
-      "title": "Request Latency p50/p95/p99",
+      "title": "Request Latency p99",
       "type": "timeseries",
       "targets": [
-        { "expr": "histogram_quantile(0.50, sum by (le) (rate(k6_http_req_duration_bucket[5m])))", "legendFormat": "p50", "refId": "A" },
-        { "expr": "histogram_quantile(0.95, sum by (le) (rate(k6_http_req_duration_bucket[5m])))", "legendFormat": "p95", "refId": "B" },
-        { "expr": "histogram_quantile(0.99, sum by (le) (rate(k6_http_req_duration_bucket[5m])))", "legendFormat": "p99", "refId": "C" }
+        { "expr": "max by (operation) (k6_http_req_duration_p99{expected_response=\"true\",operation=~\"read|write\"})", "legendFormat": "{{operation}} p99", "refId": "A" }
       ],
-      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
@@ -50,7 +48,7 @@
       "id": 5,
       "title": "Error Rate",
       "type": "timeseries",
-      "targets": [{ "expr": "100 * avg_over_time(k6_http_req_failed_rate[5m])", "legendFormat": "failed %", "refId": "A" }],
+      "targets": [{ "expr": "(100 * sum(rate(k6_http_reqs_total{expected_response=\"false\"}[1m])) / sum(rate(k6_http_reqs_total[1m]))) or on() vector(0)", "legendFormat": "failed %", "refId": "A" }],
       "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] }
     },
     {
@@ -61,7 +59,7 @@
       "options": { "mode": "markdown", "content": "### v0 baseline\n\n- p95 ~4.8s (10k)\n- CPU pinned at 0.5 limit\n- Postgres <9%\n- 73% timeout" }
     }
   ],
-  "refresh": "5s",
+  "refresh": "2s",
   "schemaVersion": 39,
   "style": "dark",
   "templating": { "list": [] },
