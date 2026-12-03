@@ -376,6 +376,25 @@ app.get('/read', async (_req, res, next) => {
   }
 });
 
+if (queueUrl) {
+  app.get('/analytics', async (_req, res, next) => {
+    try {
+      const [countResult, recentResult] = await Promise.all([
+        pool.query('SELECT COUNT(*)::int AS total_clicks FROM redirect_events'),
+        pool.query(
+          'SELECT short_code, clicked_at FROM redirect_events ORDER BY clicked_at DESC LIMIT 10'
+        )
+      ]);
+      return res.status(200).json({
+        total_clicks: countResult.rows[0].total_clicks,
+        recent_clicks: recentResult.rows
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+}
+
 app.use((error, _req, res, _next) => {
   console.error(JSON.stringify({ error: error.message, hostname }));
   res.status(500).json({ error: 'Internal server error.' });

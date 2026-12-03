@@ -63,7 +63,7 @@ if ($Mode -eq 'up') {
 }
 
 if ($Mode -eq 'up') {
-  $frontendCommand = "Set-Location '$root/frontend'; `$env:VITE_API_URL='$apiUrl'; if (-not (Test-Path node_modules)) { npm install }; npm run dev"
+  $frontendCommand = "Set-Location '$root/frontend'; `$env:VITE_API_URL='$apiUrl'; `$env:VITE_WORKSHOP_VERSION='$Version'; if (-not (Test-Path node_modules)) { npm install }; npm run dev"
   Start-Process powershell -ArgumentList @('-NoExit', '-Command', $frontendCommand) | Out-Null
   exit 0
 }
